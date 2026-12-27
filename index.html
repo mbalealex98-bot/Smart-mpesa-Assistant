@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#087a50">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Smart M-PESA Assistant</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17211c;background:#f3f7f4}
@@ -17,12 +19,9 @@ button{font:inherit;cursor:pointer}.primary{width:100%;background:#087a50;color:
 .secondary{width:100%;background:#edf4ef;color:#174d34;border:0;padding:12px;border-radius:12px;margin-top:9px}
 .notice{background:#fff6df;border:1px solid #f0d99a;border-radius:12px;padding:12px;font-size:13px;line-height:1.45}
 .hidden{display:none}.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #edf1ed}.row:last-child{border:0}
-.status{display:inline-block;background:#fff0d4;color:#78520b;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.ocr-result{background:#f2f8f4;border:1px solid #cfe2d5;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word}.status{display:inline-block;background:#fff0d4;color:#78520b;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:700}
 footer{text-align:center;color:#738078;font-size:12px;padding:18px}
-</style>  <link rel="manifest" href="./manifest.webmanifest">
-  <meta name="theme-color" content="#087f5b">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-</head>
+</style></head>
 <body>
 <header><div class="logo">▣</div><div><h1>Smart M-PESA Assistant</h1><small>Simple • Clear • Safer payments</small></div></header>
 <section id="home">
@@ -47,7 +46,7 @@ footer{text-align:center;color:#738078;font-size:12px;padding:18px}
 <div id="photoName" style="color:#64736a;font-size:12px;margin-top:7px">No photo selected</div>
 <img id="preview" class="hidden" alt="Selected photo" style="max-width:100%;max-height:160px;border-radius:10px;margin-top:9px">
 </div>
-<div class="notice">This version lets you take or select a photo, but does not yet read the digits automatically. Check the photo and enter the number below.</div>
+<button class="primary" id="readPhotoBtn" type="button" onclick="readPhoto()">Read photo automatically</button><div id="ocrStatus" class="muted" style="margin-top:8px" aria-live="polite">OCR needs an internet connection the first time it loads.</div><div id="ocrResult" class="ocr-result hidden"></div><div class="notice" style="margin-top:10px">Check every recognized digit. OCR can make mistakes, especially on blurry screenshots or receipts. You must confirm the details yourself.</div>
 </div>
  <div id="voiceArea" class="hidden"><button class="secondary" onclick="listen()">🎙 Start voice input</button><small id="voiceStatus">Voice input uses your browser's speech recognition, if supported.</small></div>
  <label for="kind">Payment type</label><select id="kind"><option>Send Money</option><option>Buy Goods (Till)</option><option>Paybill</option><option>Pochi la Biashara</option></select>
@@ -61,6 +60,8 @@ footer{text-align:center;color:#738078;font-size:12px;padding:18px}
  <p><span class="status">NOT VERIFIED</span></p>
  <div class="notice">Check the number and amount carefully. The name you typed is only your own note; it has not been checked against Safaricom records.</div>
  <button class="primary" onclick="copyDetails()">Copy payment details</button>
+<button class="secondary" onclick="openMpesa()">Open M-PESA (*334#)</button>
+<div class="notice" style="margin-top:10px">This opens the phone dialler/USSD route where supported. Android may ask you to choose a SIM. The assistant cannot fill SIM Toolkit menus, read your live balance, or enter your PIN. Complete and authorize the transaction only in the official M-PESA menu.</div>
  <button class="secondary" onclick="editDetails()">Edit details</button>
  <button class="secondary" onclick="goHome()">Finish</button>
  <p id="copyStatus" class="muted"></p>
@@ -73,9 +74,55 @@ function openEntry(mode){
  show('entry');$('cameraArea').classList.toggle('hidden',mode!=='scan');$('voiceArea').classList.toggle('hidden',mode!=='speak');
  $('entryTitle').textContent=mode==='scan'?'Scan a payment number':mode==='speak'?'Speak a payment number':mode==='send'?'Send Money':'Manual entry';
  $('kind').value=mode==='send'?'Send Money':'Buy Goods (Till)';$('number').value='';$('expected').value='';$('amount').value='';
- if($('photoName')){$('photoName').textContent='No photo selected';$('preview').classList.add('hidden');$('preview').removeAttribute('src');}
+ if($('photoName')){$('photoName').textContent='No photo selected';$('preview').classList.add('hidden');$('preview').removeAttribute('src');$('ocrStatus').textContent='OCR needs an internet connection the first time it loads.';$('ocrResult').classList.add('hidden');}
 }
 if($('photo')) $('photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;$('photoName').textContent=f.name;$('preview').src=URL.createObjectURL(f);$('preview').classList.remove('hidden')});
+
+async function readPhoto(){
+ const f=$('photo').files[0];
+ if(!f){alert('Take a photo or choose an image first.');return}
+ const status=$('ocrStatus'), result=$('ocrResult'), btn=$('readPhotoBtn');
+ btn.disabled=true;status.textContent='Loading text recognition…';result.classList.add('hidden');
+ try{
+  if(!window.Tesseract){
+   await new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=resolve;s.onerror=()=>reject(new Error('Could not load OCR. Check your internet connection and try again.'));
+    document.head.appendChild(s);
+   });
+  }
+  status.textContent='Reading the photo. This may take a little while…';
+  const worker=await Tesseract.createWorker('eng');
+  const out=await worker.recognize(f);
+  await worker.terminate();
+  const text=out.data.text||'';
+  const digits=text.match(/(?:\\+?254|0)?\\s?(?:[17]\\d{2})[\\s-]?\\d{3}[\\s-]?\\d{3}|\\b\\d{5,8}\\b/g)||[];
+  const cleaned=[...new Set(digits.map(x=>x.replace(/\\D/g,'')))];
+  const phones=cleaned.filter(x=>x.length===9||x.length===10||x.length===12);
+  const business=cleaned.filter(x=>x.length>=5&&x.length<=8);
+  let chosen=phones[0]||business[0]||'';
+  if(chosen){
+   if(chosen.length===9) chosen='0'+chosen;
+   if(chosen.length===12&&chosen.startsWith('254')) chosen='0'+chosen.slice(3);
+   $('number').value=chosen;
+  }
+  const money=text.match(/(?:KSh|KES|Ksh|Shs?)\\.?\\s?([\\d,]+(?:\\.\\d{1,2})?)/i);
+  if(money && !$('amount').value) $('amount').value=money[1].replace(/,/g,'');
+  result.textContent='Recognized text:\\n'+(text.trim()||'(No readable text found)')+
+   '\\n\\nNumber candidates: '+(cleaned.join(', ')||'None found')+
+   '\\n'+(chosen?'A possible number was placed in the number field.':'No clear number was found; enter it manually.');
+  result.classList.remove('hidden');
+  status.textContent='Scan finished. Check the number and amount carefully.';
+ }catch(err){status.textContent=err.message||'Could not read this image. Please try a clearer photo or type the details.'}
+ finally{btn.disabled=false}
+}
+function openMpesa(){
+ const ok=confirm('Smart M-PESA Assistant will try to open the phone dialler with *334#. Continue to the official M-PESA menu?');
+ if(!ok)return;
+ window.location.href='tel:*334%23';
+}
+
 function goHome(){show('home')}
 function review(){
  let n=$('number').value.trim(),a=Number($('amount').value);
@@ -96,15 +143,5 @@ function listen(){
  if(!SR){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Please type the number.';return}
  const r=new SR();r.lang='en-KE';r.onresult=e=>{let said=e.results[0][0].transcript;$('number').value=said.replace(/\D/g,'');$('voiceStatus').textContent='Heard: '+said};r.onerror=()=>{$('voiceStatus').textContent='Could not recognize speech. Please type the number.'};r.start();$('voiceStatus').textContent='Listening…';
 }
-</script>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.log("Offline support could not be enabled:", err);
-    });
-  });
-}
-</script>
-
-</body></html>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+</script></body></html>
