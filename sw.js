@@ -1,4 +1,4 @@
-const CACHE_NAME = "smart-mpesa-assistant-v1";
+const CACHE_NAME = "smart-mpesa-assistant-v2";
 const APP_FILES = [
   "./",
   "./index.html",
