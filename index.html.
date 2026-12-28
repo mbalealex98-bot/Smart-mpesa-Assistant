@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087a50">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Smart M-PESA Assistant</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17211c;background:#f3f7f4}
+*{box-sizing:border-box}body{margin:0;padding:18px;max-width:560px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin:8px 0 18px}.logo{background:#087a50;color:white;border-radius:14px;padding:12px;font-size:23px}
+h1{font-size:21px;margin:0}small,.muted{color:#64736a}.panel{background:white;border:1px solid #dce7df;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 3px 14px #163b2510}
+.hero{background:#087a50;color:white;border-radius:18px;padding:20px}.hero h2{margin:0 0 5px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.choice{background:white;border:1px solid #dce7df;border-radius:16px;padding:18px 12px;text-align:left;min-height:116px;font-weight:700;font-size:16px;cursor:pointer}
+.choice span{display:block;font-size:27px;margin-bottom:8px}.choice small{display:block;font-weight:400;margin-top:5px}
+label{display:block;font-weight:650;margin:13px 0 6px}input,select{width:100%;padding:13px;border:1px solid #cbd8cf;border-radius:11px;font:inherit;background:#fff}
+button{font:inherit;cursor:pointer}.primary{width:100%;background:#087a50;color:white;border:0;padding:14px;border-radius:12px;font-weight:700;margin-top:14px}
+.secondary{width:100%;background:#edf4ef;color:#174d34;border:0;padding:12px;border-radius:12px;margin-top:9px}
+.notice{background:#fff6df;border:1px solid #f0d99a;border-radius:12px;padding:12px;font-size:13px;line-height:1.45}
+.hidden{display:none}.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #edf1ed}.row:last-child{border:0}
+.ocr-result{background:#f2f8f4;border:1px solid #cfe2d5;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word}.status{display:inline-block;background:#fff0d4;color:#78520b;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:700}
+footer{text-align:center;color:#738078;font-size:12px;padding:18px}
+</style></head>
+<body>
+<header><div class="logo">▣</div><div><h1>Smart M-PESA Assistant</h1><small>Simple • Clear • Safer payments</small></div></header>
+<section id="home">
+ <div class="hero"><h2>Make payments with confidence.</h2><div>Prepare payment details before opening M-PESA.</div></div>
+ <div class="grid">
+  <button class="choice" onclick="openEntry('scan')"><span>▧</span>SCAN<small>Use camera to read a number</small></button>
+  <button class="choice" onclick="openEntry('speak')"><span>🎙</span>SPEAK<small>Say a number aloud</small></button>
+  <button class="choice" onclick="openEntry('send')"><span>➤</span>SEND MONEY<small>Prepare a phone transfer</small></button>
+  <button class="choice" onclick="openEntry('manual')"><span>⌨</span>MANUAL ENTRY<small>Type a number yourself</small></button>
+ </div>
+ <div class="notice" style="margin-top:16px">This prototype prepares and checks the details you enter. It does not connect to Safaricom, verify a recipient's registered name, or send money.</div>
+</section>
+<section id="entry" class="panel hidden">
+ <h2 id="entryTitle">Enter details</h2>
+ <div id="cameraArea" class="hidden">
+<div style="border:1.5px dashed #8db7a0;border-radius:14px;background:#f7fbf8;padding:14px 12px;text-align:center;margin:10px 0">
+<div style="width:76px;height:76px;border:2px solid #087a50;border-radius:14px;margin:0 auto 8px;display:grid;place-items:center;font-size:32px;color:#087a50">▦</div>
+<b>Compact number scanner</b>
+<div style="color:#64736a;font-size:13px;margin-top:4px">Keep the number in view and take a clear photo.</div>
+<label for="photo" style="display:inline-block;background:#087a50;color:white;padding:10px 16px;border-radius:10px;font-weight:700;margin-top:8px">Take photo / choose image</label>
+<input id="photo" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin-top:9px">
+<div id="photoName" style="color:#64736a;font-size:12px;margin-top:7px">No photo selected</div>
+<img id="preview" class="hidden" alt="Selected photo" style="max-width:100%;max-height:160px;border-radius:10px;margin-top:9px">
+</div>
+<button class="primary" id="readPhotoBtn" type="button" onclick="readPhoto()">Read again</button><div id="ocrStatus" class="muted" style="margin-top:8px" aria-live="polite">After you take a photo, the app reads it automatically. It reuses the scanner to speed up later scans; the first load needs internet.</div><div id="ocrResult" class="ocr-result hidden"></div><div class="notice" style="margin-top:10px">Check every recognized digit. OCR can make mistakes, especially on blurry screenshots or receipts. You must confirm the details yourself.</div>
+</div>
+ <div id="voiceArea" class="hidden"><button class="secondary" onclick="listen()">🎙 Start voice input</button><small id="voiceStatus">Voice input uses your browser's speech recognition, if supported.</small></div>
+ <label for="kind">Payment type</label><select id="kind"><option>Send Money</option><option>Buy Goods (Till)</option><option>Paybill</option><option>Pochi la Biashara</option></select>
+ <label for="number">Phone number / Till / Paybill number</label><input id="number" inputmode="numeric" placeholder="Enter payment number" autocomplete="off">
+ <label for="account">Paybill account number (if shown)</label><input id="account" placeholder="Optional account number" autocomplete="off">
+ <label for="expected">Recipient/business name you expect (optional)</label><input id="expected" placeholder="e.g. Jane Wanjiku">
+ <label for="amount">Amount (KSh)</label><input id="amount" type="number" min="1" step="1" placeholder="e.g. 500">
+ <button class="primary" onclick="review()">Review details</button><button class="secondary" onclick="goHome()">Back</button>
+</section>
+<section id="review" class="panel hidden">
+ <h2>Review before payment</h2><div id="summary"></div>
+ <p><span class="status">NOT VERIFIED</span></p>
+ <div class="notice">Check the number and amount carefully. The name you typed is only your own note; it has not been checked against Safaricom records.</div>
+ <button class="primary" onclick="copyDetails()">Copy payment details</button>
+<button class="secondary" onclick="openMpesa()">Open M-PESA (*334#)</button>
+<div class="notice" style="margin-top:10px">This opens the phone dialler/USSD route where supported. Android may ask you to choose a SIM. The assistant cannot fill SIM Toolkit menus, read your live balance, or enter your PIN. Complete and authorize the transaction only in the official M-PESA menu.</div>
+ <button class="secondary" onclick="editDetails()">Edit details</button>
+ <button class="secondary" onclick="goHome()">Finish</button>
+ <p id="copyStatus" class="muted"></p>
+</section>
+<footer>Prototype version 1.4 • Photo is read for text; no payment photo is uploaded or saved by this app • No PIN collection • No money movement</footer>
+<script>
+const $=id=>document.getElementById(id);
+function show(id){['home','entry','review'].forEach(x=>$(x).classList.toggle('hidden',x!==id))}
+function openEntry(mode){
+ show('entry');$('cameraArea').classList.toggle('hidden',mode!=='scan');$('voiceArea').classList.toggle('hidden',mode!=='speak');
+ $('entryTitle').textContent=mode==='scan'?'Scan a payment number':mode==='speak'?'Speak a payment number':mode==='send'?'Send Money':'Manual entry';
+ $('kind').value=mode==='send'?'Send Money':'Buy Goods (Till)';$('number').value='';$('account').value='';$('expected').value='';$('amount').value='';
+ if($('photoName')){$('photoName').textContent='No photo selected';$('preview').classList.add('hidden');$('preview').removeAttribute('src');$('ocrStatus').textContent='After you take a photo, the app reads it automatically. It reuses the scanner to speed up later scans; the first load needs internet.';$('ocrResult').classList.add('hidden');}
+}
+if($('photo')) $('photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;$('photoName').textContent=f.name;$('preview').src=URL.createObjectURL(f);$('preview').classList.remove('hidden');readPhoto();});
+
+let ocrWorkerPromise=null;
+async function getOcrWorker(){
+ if(!window.Tesseract){
+  await new Promise((resolve,reject)=>{
+   const s=document.createElement('script');
+   s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+   s.onload=resolve;s.onerror=()=>reject(new Error('Could not load OCR. Check your internet connection and try again.'));
+   document.head.appendChild(s);
+  });
+ }
+ if(!ocrWorkerPromise) ocrWorkerPromise=window.Tesseract.createWorker('eng');
+ return await ocrWorkerPromise;
+}
+
+async function readPhoto(){
+ const f=$('photo').files[0];
+ if(!f){alert('Take a photo or choose an image first.');return}
+ const status=$('ocrStatus'), result=$('ocrResult'), btn=$('readPhotoBtn');
+ btn.disabled=true;status.textContent='Loading text recognition…';result.classList.add('hidden');
+ try{
+  status.textContent='Preparing the scanner…';
+  const worker=await getOcrWorker();
+  status.textContent='Reading the photo…';
+  const out=await worker.recognize(f);
+  const text=out.data.text||'';
+  const digits=text.match(/(?:\+?254|0)?\s?(?:[17]\d{2})[\s-]?\d{3}[\s-]?\d{3}|\b\d{5,8}\b/g)||[];
+  const cleaned=[...new Set(digits.map(x=>x.replace(/\D/g,'')))];
+  const phones=cleaned.filter(x=>x.length===9||x.length===10||x.length===12);
+  const business=cleaned.filter(x=>x.length>=5&&x.length<=8);
+  const lower=text.toLowerCase();
+  let detected='';
+  // Text printed on the photographed screen takes priority over number length.
+  if(/pochi/.test(lower)) detected='Pochi la Biashara';
+  else if(/pay\s*bill|paybill/.test(lower)) detected='Paybill';
+  else if(/buy\s*goods|till\s*(number|no\.?|#)?/.test(lower)) detected='Buy Goods (Till)';
+  else if(/send\s*money|phone\s*number|mobile\s*number/.test(lower)) detected='Send Money';
+
+  // Fallback requested: Kenyan mobile numbers (10 digits, or 9 digits without
+  // the leading zero / 12 digits with country code) suggest Send Money.
+  // Shorter business numbers suggest Paybill unless the photo says Till.
+  let chosen='';
+  if(detected==='Send Money'||detected==='Pochi la Biashara') chosen=phones[0]||'';
+  else if(detected==='Paybill'||detected==='Buy Goods (Till)') chosen=business[0]||phones[0]||'';
+  else if(phones.length){ chosen=phones[0]; detected='Send Money'; }
+  else if(business.length){ chosen=business[0]; detected='Paybill'; }
+  if(detected) $('kind').value=detected;
+  if(chosen){
+   if(chosen.length===9) chosen='0'+chosen;
+   if(chosen.length===12&&chosen.startsWith('254')) chosen='0'+chosen.slice(3);
+   $('number').value=chosen;
+  }
+  const accountMatch=text.match(/account\s*(?:number|no\.?|#)?\s*[:：-]?\s*([A-Z0-9-]{2,20})/i);
+  if(accountMatch) $('account').value=accountMatch[1].replace(/[^A-Z0-9-]/gi,'');
+  const money=text.match(/(?:KSh|KES|Ksh|Shs?)\.?\s?([\d,]+(?:\.\d{1,2})?)/i);
+  if(money && !$('amount').value) $('amount').value=money[1].replace(/,/g,'');
+  result.textContent='Recognized text:\n'+(text.trim()||'(No readable text found)')+
+   '\n\nPayment type: '+(detected||'Not clear — please choose it')+
+   '\nNumber candidates: '+(cleaned.join(', ')||'None found')+
+   '\n'+(chosen?'A possible number was placed in the number field.':'No clear number was found; enter it manually.')+
+   (accountMatch?'\nPossible Paybill account number was also filled.':'');
+  result.classList.remove('hidden');
+  status.textContent='Scan finished. Check the suggested payment type and every digit carefully.';
+ }catch(err){status.textContent=err.message||'Could not read this image. Please try a clearer photo or type the details.'}
+ finally{btn.disabled=false}
+}
+function openMpesa(){
+ const ok=confirm('Smart M-PESA Assistant will try to open the phone dialler with *334#. Continue to the official M-PESA menu?');
+ if(!ok)return;
+ window.location.href='tel:*334%23';
+}
+
+function goHome(){show('home')}
+function review(){
+ let n=$('number').value.trim(),a=Number($('amount').value);
+ if(!n||!/^[0-9]{5,15}$/.test(n)){alert('Enter a number containing 5 to 15 digits.');return}
+ if(!Number.isFinite(a)||a<=0){alert('Enter an amount greater than zero.');return}
+ let rows=[['Payment type',$('kind').value],['Number',n],['Paybill account',$('account').value.trim()||'Not provided'],['Expected recipient',$('expected').value.trim()||'Not provided'],['Amount','KSh '+a.toLocaleString('en-KE')]];
+ $('summary').innerHTML=rows.map(r=>'<div class="row"><b>'+escapeHtml(r[0])+'</b><span>'+escapeHtml(r[1])+'</span></div>').join('');
+ show('review');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function editDetails(){show('entry')}
+async function copyDetails(){
+ let text=`Smart M-PESA Assistant details\nType: ${$('kind').value}\nNumber: ${$('number').value}\nPaybill account: ${$('account').value||'Not provided'}\nExpected recipient: ${$('expected').value||'Not provided'}\nAmount: KSh ${$('amount').value}\nNOT VERIFIED - NOT PAID`;
+ try{await navigator.clipboard.writeText(text);$('copyStatus').textContent='Details copied.'}catch(e){$('copyStatus').textContent='Clipboard unavailable. You can select and copy the details manually.'}
+}
+function listen(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Please type the number.';return}
+ const r=new SR();r.lang='en-KE';r.onresult=e=>{let said=e.results[0][0].transcript;$('number').value=said.replace(/\D/g,'');$('voiceStatus').textContent='Heard: '+said};r.onerror=()=>{$('voiceStatus').textContent='Could not recognize speech. Please type the number.'};r.start();$('voiceStatus').textContent='Listening…';
+}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+</script></body></html>
