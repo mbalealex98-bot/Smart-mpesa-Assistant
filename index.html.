@@ -37,17 +37,17 @@ footer{text-align:center;color:#738078;font-size:12px;padding:18px}
 <section id="entry" class="panel hidden">
  <h2 id="entryTitle">Enter details</h2>
  <div id="cameraArea" class="hidden">
-  <div style="border:1.5px solid #d5e7dc;border-radius:14px;background:#f7fbf8;padding:16px;text-align:center;margin:10px 0">
-   <div style="font-size:30px;color:#087a50;margin-bottom:6px">▣</div>
-   <b>Scan payment details</b>
-   <div style="color:#64736a;font-size:13px;margin:6px 0 12px">Take a clear photo of the payment number.</div>
-   <label for="photo" style="display:inline-block;background:#087a50;color:white;padding:12px 20px;border-radius:10px;font-weight:700">OPEN CAMERA</label>
-   <input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
-   <div id="ocrStatus" class="muted" style="margin-top:12px;min-height:20px" aria-live="polite">After the photo, scanning starts automatically.</div>
-   <div id="ocrResult" class="ocr-result hidden"></div>
-  </div>
-  <div class="notice" style="margin-top:10px">Check the number and payment type before continuing. The scanner only prepares details; it does not send money.</div>
- </div>
+<div style="border:1.5px dashed #8db7a0;border-radius:14px;background:#f7fbf8;padding:14px 12px;text-align:center;margin:10px 0">
+<div style="width:76px;height:76px;border:2px solid #087a50;border-radius:14px;margin:0 auto 8px;display:grid;place-items:center;font-size:32px;color:#087a50">▦</div>
+<b>Compact number scanner</b>
+<div style="color:#64736a;font-size:13px;margin-top:4px">Keep the number in view and take a clear photo.</div>
+<label for="photo" style="display:inline-block;background:#087a50;color:white;padding:10px 16px;border-radius:10px;font-weight:700;margin-top:8px">Take photo / choose image</label>
+<input id="photo" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin-top:9px">
+<div id="photoName" style="color:#64736a;font-size:12px;margin-top:7px">No photo selected</div>
+<img id="preview" class="hidden" alt="Selected photo" style="max-width:100%;max-height:160px;border-radius:10px;margin-top:9px">
+</div>
+<button class="primary" id="readPhotoBtn" type="button" onclick="readPhoto()">Read again</button><div id="ocrStatus" class="muted" style="margin-top:8px" aria-live="polite">After you take a photo, the app reads it automatically. It reuses the scanner to speed up later scans; the first load needs internet.</div><div id="ocrResult" class="ocr-result hidden"></div><div class="notice" style="margin-top:10px">Check every recognized digit. OCR can make mistakes, especially on blurry screenshots or receipts. You must confirm the details yourself.</div>
+</div>
  <div id="voiceArea" class="hidden"><button class="secondary" onclick="listen()">🎙 Start voice input</button><small id="voiceStatus">Voice input uses your browser's speech recognition, if supported.</small></div>
  <label for="kind">Payment type</label><select id="kind"><option>Send Money</option><option>Buy Goods (Till)</option><option>Paybill</option><option>Pochi la Biashara</option></select>
  <label for="number">Phone number / Till / Paybill number</label><input id="number" inputmode="numeric" placeholder="Enter payment number" autocomplete="off">
@@ -67,7 +67,7 @@ footer{text-align:center;color:#738078;font-size:12px;padding:18px}
  <button class="secondary" onclick="goHome()">Finish</button>
  <p id="copyStatus" class="muted"></p>
 </section>
-<footer>Prototype version 1.5 • Photo is read for text; no payment photo is uploaded or saved by this app • No PIN collection • No money movement</footer>
+<footer>Prototype version 1.4 • Photo is read for text; no payment photo is uploaded or saved by this app • No PIN collection • No money movement</footer>
 <script>
 const $=id=>document.getElementById(id);
 function show(id){['home','entry','review'].forEach(x=>$(x).classList.toggle('hidden',x!==id))}
@@ -75,17 +75,9 @@ function openEntry(mode){
  show('entry');$('cameraArea').classList.toggle('hidden',mode!=='scan');$('voiceArea').classList.toggle('hidden',mode!=='speak');
  $('entryTitle').textContent=mode==='scan'?'Scan a payment number':mode==='speak'?'Speak a payment number':mode==='send'?'Send Money':'Manual entry';
  $('kind').value=mode==='send'?'Send Money':'Buy Goods (Till)';$('number').value='';$('account').value='';$('expected').value='';$('amount').value='';
- $('ocrStatus').textContent=mode==='scan'?'After you take a photo, scanning starts automatically.':'';
- $('ocrResult').classList.add('hidden');
+ if($('photoName')){$('photoName').textContent='No photo selected';$('preview').classList.add('hidden');$('preview').removeAttribute('src');$('ocrStatus').textContent='After you take a photo, the app reads it automatically. It reuses the scanner to speed up later scans; the first load needs internet.';$('ocrResult').classList.add('hidden');}
 }
-if($('photo')) $('photo').addEventListener('change', async e=>{
- const f=e.target.files && e.target.files[0];
- if(!f) return;
- $('ocrStatus').textContent='Preparing your photo…';
- $('ocrResult').classList.add('hidden');
- try { await readPhoto(f); }
- finally { e.target.value=''; }
-});
+if($('photo')) $('photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;$('photoName').textContent=f.name;$('preview').src=URL.createObjectURL(f);$('preview').classList.remove('hidden');readPhoto();});
 
 let ocrWorkerPromise=null;
 async function getOcrWorker(){
@@ -93,8 +85,7 @@ async function getOcrWorker(){
   await new Promise((resolve,reject)=>{
    const s=document.createElement('script');
    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-   s.onload=resolve;
-   s.onerror=()=>reject(new Error('Scanner could not load. Please connect to the internet and try again.'));
+   s.onload=resolve;s.onerror=()=>reject(new Error('Could not load OCR. Check your internet connection and try again.'));
    document.head.appendChild(s);
   });
  }
@@ -102,49 +93,37 @@ async function getOcrWorker(){
  return await ocrWorkerPromise;
 }
 
-// Reduce large camera photos before OCR to lower memory use on phones.
-async function makeScanImage(file){
- const maxSide=1280;
- if(window.createImageBitmap){
-  const bitmap=await createImageBitmap(file);
-  const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  const ctx=canvas.getContext('2d',{willReadFrequently:false});
-  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  bitmap.close && bitmap.close();
-  return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.78));
- }
- return file;
-}
-
-async function readPhoto(file){
- const status=$('ocrStatus'), result=$('ocrResult');
- status.textContent='Scanning your photo…';
- result.classList.add('hidden');
+async function readPhoto(){
+ const f=$('photo').files[0];
+ if(!f){alert('Take a photo or choose an image first.');return}
+ const status=$('ocrStatus'), result=$('ocrResult'), btn=$('readPhotoBtn');
+ btn.disabled=true;status.textContent='Loading text recognition…';result.classList.add('hidden');
  try{
-  const scanImage=await makeScanImage(file);
+  status.textContent='Preparing the scanner…';
   const worker=await getOcrWorker();
-  const out=await worker.recognize(scanImage || file);
+  status.textContent='Reading the photo…';
+  const out=await worker.recognize(f);
   const text=out.data.text||'';
-  const matches=text.match(/(?:\+?254|0)?\s?(?:[17]\d{2})[\s-]?\d{3}[\s-]?\d{3}|\b\d{5,8}\b/g)||[];
-  const cleaned=[...new Set(matches.map(x=>x.replace(/\D/g,'')))];
+  const digits=text.match(/(?:\+?254|0)?\s?(?:[17]\d{2})[\s-]?\d{3}[\s-]?\d{3}|\b\d{5,8}\b/g)||[];
+  const cleaned=[...new Set(digits.map(x=>x.replace(/\D/g,'')))];
   const phones=cleaned.filter(x=>x.length===9||x.length===10||x.length===12);
   const business=cleaned.filter(x=>x.length>=5&&x.length<=8);
   const lower=text.toLowerCase();
   let detected='';
+  // Text printed on the photographed screen takes priority over number length.
   if(/pochi/.test(lower)) detected='Pochi la Biashara';
   else if(/pay\s*bill|paybill/.test(lower)) detected='Paybill';
   else if(/buy\s*goods|till\s*(number|no\.?|#)?/.test(lower)) detected='Buy Goods (Till)';
   else if(/send\s*money|phone\s*number|mobile\s*number/.test(lower)) detected='Send Money';
 
+  // Fallback requested: Kenyan mobile numbers (10 digits, or 9 digits without
+  // the leading zero / 12 digits with country code) suggest Send Money.
+  // Shorter business numbers suggest Paybill unless the photo says Till.
   let chosen='';
   if(detected==='Send Money'||detected==='Pochi la Biashara') chosen=phones[0]||'';
   else if(detected==='Paybill'||detected==='Buy Goods (Till)') chosen=business[0]||phones[0]||'';
-  else if(phones.length){chosen=phones[0];detected='Send Money';}
-  else if(business.length){chosen=business[0];detected='Paybill';}
-
+  else if(phones.length){ chosen=phones[0]; detected='Send Money'; }
+  else if(business.length){ chosen=business[0]; detected='Paybill'; }
   if(detected) $('kind').value=detected;
   if(chosen){
    if(chosen.length===9) chosen='0'+chosen;
@@ -155,18 +134,15 @@ async function readPhoto(file){
   if(accountMatch) $('account').value=accountMatch[1].replace(/[^A-Z0-9-]/gi,'');
   const money=text.match(/(?:KSh|KES|Ksh|Shs?)\.?\s?([\d,]+(?:\.\d{1,2})?)/i);
   if(money && !$('amount').value) $('amount').value=money[1].replace(/,/g,'');
-
-  if(chosen){
-   status.textContent='Done — check the payment type and number below.';
-   result.textContent='Suggested payment type: '+(detected||'Please choose')+'. Please confirm every digit.';
-  } else {
-   status.textContent='I could not clearly read a payment number. Try a sharper, closer photo or enter it below.';
-   result.textContent='No clear number was recognised. Please check the photo and enter the number manually if needed.';
-  }
+  result.textContent='Recognized text:\n'+(text.trim()||'(No readable text found)')+
+   '\n\nPayment type: '+(detected||'Not clear — please choose it')+
+   '\nNumber candidates: '+(cleaned.join(', ')||'None found')+
+   '\n'+(chosen?'A possible number was placed in the number field.':'No clear number was found; enter it manually.')+
+   (accountMatch?'\nPossible Paybill account number was also filled.':'');
   result.classList.remove('hidden');
- }catch(err){
-  status.textContent=err.message||'Could not read this photo. Please try again or enter the number manually.';
- }
+  status.textContent='Scan finished. Check the suggested payment type and every digit carefully.';
+ }catch(err){status.textContent=err.message||'Could not read this image. Please try a clearer photo or type the details.'}
+ finally{btn.disabled=false}
 }
 function openMpesa(){
  const ok=confirm('Smart M-PESA Assistant will try to open the phone dialler with *334#. Continue to the official M-PESA menu?');
