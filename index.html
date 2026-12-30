@@ -20,8 +20,8 @@
   <button class="choice" onclick="openEntry('send')"><span>➤</span>SEND MONEY<small>Prepare a phone transfer</small></button>
   <button class="choice" onclick="openEntry('manual')"><span>⌨</span>MANUAL ENTRY<small>Type a number yourself</small></button>
  </div>
- <button class="primary" style="margin-top:14px" onclick="openSavings()">💚 SPEND &amp; SAVE</button>
- <div class="notice" style="margin-top:16px">This app prepares payment details only. It does not verify recipients or send money.</div>
+ <button class="primary" style="margin-top:14px" onclick="openSavings()">📋 PAYMENT &amp; SAVINGS HISTORY</button>
+ <div class="notice" style="margin-top:16px">Prepare and review your payment in one flow. Actual payment and savings transfers still require supported, authorised M-PESA/provider services.</div>
 </section>
 <section id="entry" class="panel hidden">
  <h2 id="entryTitle">Payment details</h2>
@@ -40,40 +40,46 @@
  <label for="number">Payment number</label><input id="number" inputmode="numeric" placeholder="Detected number will appear here" autocomplete="off">
  <label for="expected">Recipient/business name (optional)</label><input id="expected" placeholder="Name you expect to see">
  <label for="amount">Amount (KSh)</label><input id="amount" type="number" min="1" step="1" placeholder="Enter amount">
- <button class="primary" onclick="review()">Review details</button><button class="secondary" onclick="goHome()">Back</button>
+ <div class="panel" style="margin-top:16px">
+  <h3 style="margin-top:0">💚 Spend &amp; Save</h3>
+  <label style="display:flex;align-items:center;gap:10px;font-weight:600">
+   <input id="spendSaveEnabled" type="checkbox" style="width:20px;height:20px" onchange="saveSpendSavePreference()">
+   Turn on Spend &amp; Save for this payment
+  </label>
+  <div id="savingsOptions" class="hidden">
+   <label for="savingsDestination">Choose your savings destination</label>
+   <select id="savingsDestination" onchange="saveSpendSavePreference()">
+    <option value="">Choose a destination</option>
+    <option>M-PESA wallet</option>
+    <option>M-Shwari (subject to provider support)</option>
+    <option>KCB M-PESA (subject to provider support)</option>
+    <option>Other supported savings provider</option>
+   </select>
+   <small class="hint">Eligible payments start at KSh 50. The review will show the estimated savings and fee before you proceed.</small>
+  </div>
+ </div>
+ <button class="primary" onclick="review()">Review complete payment</button><button class="secondary" onclick="goHome()">Back</button>
 </section>
 <section id="review" class="panel hidden">
- <h2>Review before payment</h2><div id="summary"></div><p><span class="status">NOT VERIFIED</span></p>
- <div class="notice">Check the number and amount carefully. The recipient name has not been checked against Safaricom records.</div>
- <button class="primary" onclick="copyDetails()">Copy payment details</button><button class="secondary" onclick="editDetails()">Edit details</button><button class="secondary" onclick="goHome()">Finish</button><p id="copyStatus" class="muted"></p>
+ <h2>Review before payment</h2><div id="summary"></div>
+ <p><span class="status">AWAITING M-PESA CONFIRMATION</span></p>
+ <div class="notice">Check every detail before authorising payment in M-PESA. This prototype cannot verify the recipient, initiate a consumer Send Money transfer, or confirm that money has moved. Never share your M-PESA PIN here.</div>
+ <button class="primary" onclick="copyDetails()">Copy payment details</button>
+ <button class="secondary" onclick="editDetails()">Edit details</button>
+ <button class="primary" onclick="continueToMpesa()">Continue to M-PESA</button>
+ <p class="hint">Your details are saved as prepared, not paid. M-PESA will open separately where supported. Confirm the recipient and amount in M-PESA, then authorise there using your M-PESA PIN. Never enter your PIN in this app.</p>
+ <p id="copyStatus" class="muted"></p>
 </section>
 
 <section id="savings" class="panel hidden">
- <h2>Spend &amp; Save</h2>
- <p class="muted">Choose where you want your savings sent and preview the contribution from an eligible transaction.</p>
- <div class="notice">Prototype only: this screen calculates and records demo entries on this device. It does not connect to M-PESA, move money, or lock funds.</div>
- <label for="savingsDestination">Your preferred savings destination</label>
- <select id="savingsDestination">
-  <option value="">Choose a destination</option>
-  <option>M-PESA wallet</option>
-  <option>M-Shwari (subject to provider support)</option>
-  <option>KCB M-PESA (subject to provider support)</option>
-  <option>Other supported savings provider</option>
- </select>
- <label for="savingsTxnType">Eligible transaction type</label>
- <select id="savingsTxnType">
-  <option>Send Money</option><option>Buy Goods (Till)</option><option>Paybill</option><option>Pochi la Biashara</option>
- </select>
- <label for="savingsTxnAmount">Transaction amount (KSh)</label>
- <input id="savingsTxnAmount" type="number" min="50" step="1" placeholder="Minimum KSh 50">
- <button class="primary" onclick="previewSavings()">Calculate savings</button>
- <div id="savingsPreview" class="panel hidden"></div>
- <button id="saveDemoButton" class="primary hidden" onclick="saveDemoContribution()">Save demo record</button>
+ <h2>Payment &amp; Savings History</h2>
+ <p class="muted">Review records prepared in this app. A saved record is not proof that M-PESA processed a payment or savings transfer.</p>
+ <div class="notice">Prototype only: records are stored on this device. No money is moved, no recipient is verified, and no savings lock is enforced.</div>
  <h3>Your savings summary</h3><div id="savingsSummary"></div>
  <h3>Transaction history</h3><div id="savingsHistory"><p class="muted">No demo records yet.</p></div>
  <button class="secondary" onclick="goHome()">Back to home</button>
 </section>
-<footer>Prototype version 2.2 • Live camera text scanning • No PIN collection • No money movement</footer>
+<footer>Prototype version 2.4 • Unified scan, speak &amp; manual payment flow • Continue to M-PESA • No PIN collection • No money movement</footer>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);let ocrWorker=null;let currentMode='manual';let liveStream=null,scanTimer=null,scanBusy=false,scanActive=false,lastCandidate='',candidateHits=0;
@@ -88,54 +94,98 @@ function playScanBeep(){try{const A=window.AudioContext||window.webkitAudioConte
 function prepareImage(file){return new Promise((resolve,reject)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{try{const max=2200,scale=Math.min(2.5,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height);for(let i=0;i<im.data.length;i+=4){const v=(im.data[i]*.299+im.data[i+1]*.587+im.data[i+2]*.114);const z=Math.max(0,Math.min(255,(v-128)*1.45+128));im.data[i]=im.data[i+1]=im.data[i+2]=z;}x.putImageData(im,0,0);URL.revokeObjectURL(url);resolve(c);}catch(e){URL.revokeObjectURL(url);reject(e)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open that photo. Please take another.'))};img.src=url;});}
 function extractCandidates(text){const out=[];const add=s=>{const d=s.replace(/\D/g,'');if(d.length>=5&&d.length<=15&&!out.some(x=>x.digits===d))out.push({digits:d});};for(const line of text.split(/\n/)){const matches=line.match(/(?:\+?\d[\d\s().-]{3,}\d)/g)||[];for(const m of matches)add(m);const compact=line.replace(/[^\d]/g,'');if(compact.length>=5&&compact.length<=15)add(compact);}const matches=text.match(/\b\d{5,15}\b/g)||[];for(const m of matches)add(m);return out.sort((a,b)=>{const score=d=>((d.length===10||d.length===12)?0:1);return score(a.digits)-score(b.digits)});}
 function detectType(text,digits){const t=text.toLowerCase();if(/pochi/.test(t))return 'Pochi la Biashara';if(/pay\s?bill|paybill|business number|account number/.test(t))return 'Paybill';if(/till|buy goods|lipa na/.test(t))return 'Buy Goods (Till)';if(/send money|send to|mobile number/.test(t))return 'Send Money';if(digits.length===10||digits.length===12)return 'Send Money';return 'Paybill';}
-function review(){stopLiveScan();let n=$('number').value.trim(),a=Number($('amount').value);if(!n||!/^[0-9]{5,15}$/.test(n)){alert('Check or enter a payment number containing 5 to 15 digits.');return}if(!Number.isFinite(a)||a<=0){alert('Enter an amount greater than zero.');return}let rows=[['Payment type',$('kind').value],['Number',n],['Expected recipient',$('expected').value.trim()||'Not provided'],['Amount','KSh '+a.toLocaleString('en-KE')]];$('summary').innerHTML=rows.map(r=>'<div class="row"><b>'+escapeHtml(r[0])+'</b><span>'+escapeHtml(r[1])+'</span></div>').join('');show('review')}
+function review(){
+ stopLiveScan();
+ const n=$('number').value.trim(),a=Number($('amount').value),enabled=$('spendSaveEnabled').checked;
+ if(!n||!/^[0-9]{5,15}$/.test(n)){alert('Check or enter a payment number containing 5 to 15 digits.');return}
+ if(!Number.isFinite(a)||a<=0){alert('Enter an amount greater than zero.');return}
+ let rows=[['Payment type',$('kind').value],['Recipient number',n],['Expected recipient',$('expected').value.trim()||'Not provided'],['Payment amount','KSh '+a.toFixed(2)]];
+ let savings=null;
+ if(enabled){
+  const destination=$('savingsDestination').value;
+  if(a<50){alert('Spend & Save is available in this prototype for payment amounts of KSh 50 or more. Turn it off or enter an eligible amount.');return}
+  if(!destination){alert('Choose where your savings should go, or turn Spend & Save off.');return}
+  const contribution=Math.round(a*.02*100)/100;
+  const fee=Math.round(Math.min(contribution*.05,.50)*100)/100;
+  const net=Math.round((contribution-fee)*100)/100;
+  savings={destination,contribution,fee,net};
+  rows.push(['Spend & Save','ON']);
+  rows.push(['Savings contribution (2%)','KSh '+contribution.toFixed(2)]);
+  rows.push(['Service fee (5% of savings, max KSh 0.50)','KSh '+fee.toFixed(2)]);
+  rows.push(['Estimated net savings','KSh '+net.toFixed(2)]);
+  rows.push(['Savings destination',destination]);
+  rows.push(['Payment status','Awaiting M-PESA confirmation']);
+  rows.push(['Savings transfer status','Not initiated']);
+ }else{
+  rows.push(['Spend & Save','OFF']);
+  rows.push(['Payment status','Awaiting M-PESA confirmation']);
+ }
+ window.pendingPayment={date:new Date().toISOString(),type:$('kind').value,number:n,recipient:$('expected').value.trim(),amount:a,savingsEnabled:enabled,savings};
+ $('summary').innerHTML=rows.map(r=>'<div class="row"><b>'+escapeHtml(r[0])+'</b><span>'+escapeHtml(r[1])+'</span></div>').join('');
+ show('review');
+}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function editDetails(){show('entry');if(currentMode==='scan'&&!$('number').value)startLiveScan()}
-async function copyDetails(){let t=`Smart M-PESA Assistant details\nType: ${$('kind').value}\nNumber: ${$('number').value}\nExpected recipient: ${$('expected').value||'Not provided'}\nAmount: KSh ${$('amount').value}\nNOT VERIFIED - NOT PAID`;try{await navigator.clipboard.writeText(t);$('copyStatus').textContent='Details copied.'}catch(e){$('copyStatus').textContent='Clipboard unavailable.'}}
+async function copyDetails(){let t=`Smart M-PESA Assistant details\nType: ${$('kind').value}\nNumber: ${$('number').value}\nExpected recipient: ${$('expected').value||'Not provided'}\nAmount: KSh ${$('amount').value}\nSpend & Save: ${$('spendSaveEnabled').checked?'ON':'OFF'}\nStatus: AWAITING M-PESA CONFIRMATION - NOT PAID`;try{await navigator.clipboard.writeText(t);$('copyStatus').textContent='Details copied.'}catch(e){$('copyStatus').textContent='Clipboard unavailable.'}}
 function listen(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('voiceStatus').textContent='Speech recognition is not supported here. Please type the number.';return}const r=new SR();r.lang='en-KE';r.onresult=e=>{const said=e.results[0][0].transcript;$('number').value=said.replace(/\D/g,'');$('voiceStatus').textContent='Number captured. Please check it.'};r.onerror=()=>$('voiceStatus').textContent='Could not recognize speech. Please type the number.';r.start();$('voiceStatus').textContent='Listening…'}
 
 const SAVINGS_KEY='smartMpesaDemoSavingsV1';
-let pendingSavings=null;
+const PAYMENT_KEY='smartMpesaPaymentHistoryV1';
+let pendingPayment=null;
 function readSavings(){try{return JSON.parse(localStorage.getItem(SAVINGS_KEY)||'[]')}catch(e){return []}}
-function openSavings(){stopLiveScan();show('savings');renderSavings()}
-function previewSavings(){
- const destination=$('savingsDestination').value, amount=Number($('savingsTxnAmount').value);
- if(!destination){alert('Please choose your savings destination.');return}
- if(!Number.isFinite(amount)||amount<50){alert('Enter an eligible transaction amount of at least KSh 50.');return}
- const contribution=Math.round(amount*0.02*100)/100;
- const fee=Math.round(Math.min(contribution*0.05,0.50)*100)/100;
- const net=Math.round((contribution-fee)*100)/100;
- pendingSavings={date:new Date().toISOString(),type:$('savingsTxnType').value,amount,destination,contribution,fee,net};
- $('savingsPreview').classList.remove('hidden');
- $('savingsPreview').innerHTML=[
-  ['Transaction amount','KSh '+amount.toFixed(2)],
-  ['Savings contribution (2%)','KSh '+contribution.toFixed(2)],
-  ['App fee (5% of savings, capped at KSh 0.50)','KSh '+fee.toFixed(2)],
-  ['Estimated savings after fee','KSh '+net.toFixed(2)],
-  ['Destination',escapeHtml(destination)]
- ].map(r=>'<div class="row"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('')+
- '<p class="hint">Calculation preview only. No payment or transfer has been made.</p>';
- $('saveDemoButton').classList.remove('hidden');
+function readPayments(){try{return JSON.parse(localStorage.getItem(PAYMENT_KEY)||'[]')}catch(e){return []}}
+function saveSpendSavePreference(){
+ const enabled=$('spendSaveEnabled').checked;
+ $('savingsOptions').classList.toggle('hidden',!enabled);
+ try{localStorage.setItem('smartMpesaSpendSaveEnabled',enabled?'1':'0');if($('savingsDestination').value)localStorage.setItem('smartMpesaSavingsDestination',$('savingsDestination').value)}catch(e){}
 }
-function saveDemoContribution(){
- if(!pendingSavings)return;
- const entries=readSavings();entries.unshift(pendingSavings);
- try{localStorage.setItem(SAVINGS_KEY,JSON.stringify(entries))}
- catch(e){alert('Could not save this demo record on this device.');return}
- pendingSavings=null;$('saveDemoButton').classList.add('hidden');$('savingsPreview').classList.add('hidden');
- $('savingsTxnAmount').value='';renderSavings();
- alert('Demo record saved on this device. No money was transferred.');
+function loadSpendSavePreference(){
+ try{
+  $('spendSaveEnabled').checked=localStorage.getItem('smartMpesaSpendSaveEnabled')==='1';
+  $('savingsDestination').value=localStorage.getItem('smartMpesaSavingsDestination')||'';
+ }catch(e){}
+ $('savingsOptions').classList.toggle('hidden',!$('spendSaveEnabled').checked);
+}
+function openSavings(){stopLiveScan();show('savings');renderSavings()}
+function savePreparedPayment(){
+ if(!pendingPayment){alert('There is no payment review to save.');return false}
+ const p={...pendingPayment,status:'Prepared — not verified or paid'};
+ const payments=readPayments();
+ if(!payments.some(x=>x.date===p.date&&x.number===p.number&&x.amount===p.amount)){
+  payments.unshift(p);
+  try{localStorage.setItem(PAYMENT_KEY,JSON.stringify(payments))}
+  catch(e){alert('Could not save the history on this device.');return false}
+  if(p.savingsEnabled&&p.savings){
+   const entries=readSavings();
+   entries.unshift({date:p.date,type:p.type,amount:p.amount,destination:p.savings.destination,contribution:p.savings.contribution,fee:p.savings.fee,net:p.savings.net,status:'Estimated only — transfer not initiated'});
+   try{localStorage.setItem(SAVINGS_KEY,JSON.stringify(entries))}catch(e){}
+  }
+ }
+ return true;
+}
+function finishPreparedPayment(){
+ if(!savePreparedPayment())return;
+ pendingPayment=null;$('copyStatus').textContent='';show('savings');renderSavings();
+}
+function continueToMpesa(){
+ if(!savePreparedPayment())return;
+ $('copyStatus').textContent='Opening the M-PESA menu. Your payment is not yet confirmed.';
+ window.location.href='tel:*334%23';
 }
 function renderSavings(){
- const entries=readSavings();
- const total=entries.reduce((s,x)=>s+Number(x.net||0),0), fees=entries.reduce((s,x)=>s+Number(x.fee||0),0);
+ const entries=readSavings(),payments=readPayments();
+ const total=entries.reduce((s,x)=>s+Number(x.net||0),0),fees=entries.reduce((s,x)=>s+Number(x.fee||0),0);
  $('savingsSummary').innerHTML=[
-  ['Demo records',String(entries.length)],
-  ['Estimated savings after app fees','KSh '+total.toFixed(2)],
-  ['Demo app fees','KSh '+fees.toFixed(2)]
+  ['Payment records prepared',String(payments.length)],
+  ['Spend & Save demo records',String(entries.length)],
+  ['Estimated savings after proposed fees','KSh '+total.toFixed(2)],
+  ['Estimated service fees','KSh '+fees.toFixed(2)]
  ].map(r=>'<div class="row"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('');
- $('savingsHistory').innerHTML=entries.length?entries.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.destination)+'</small><br><small>Transaction KSh '+Number(x.amount).toFixed(2)+' • Fee KSh '+Number(x.fee).toFixed(2)+'</small></span><b>KSh '+Number(x.net).toFixed(2)+'</b></div>').join(''):'<p class="muted">No demo records yet.</p>';
+ const paymentHtml=payments.length?payments.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+' • KSh '+Number(x.amount).toFixed(2)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.number)+'</small><br><small>'+escapeHtml(x.status)+'</small></span><span>'+(x.savingsEnabled?'Spend & Save ON':'Spend & Save OFF')+'</span></div>').join(''):'<p class="muted">No payment records yet.</p>';
+ const savingsHtml=entries.length?entries.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.destination)+'</small><br><small>Payment KSh '+Number(x.amount).toFixed(2)+' • Fee estimate KSh '+Number(x.fee).toFixed(2)+'</small><br><small>'+escapeHtml(x.status||'Estimate only')+'</small></span><b>KSh '+Number(x.net).toFixed(2)+'</b></div>').join(''):'<p class="muted">No savings estimates yet.</p>';
+ $('savingsHistory').innerHTML='<h3>Payment history</h3>'+paymentHtml+'<h3>Savings history</h3>'+savingsHtml;
 }
 
+loadSpendSavePreference();
 if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 </body></html>
