@@ -176,4 +176,17 @@ function renderSavings(){
  const total=entries.reduce((s,x)=>s+Number(x.net||0),0),fees=entries.reduce((s,x)=>s+Number(x.fee||0),0);
  $('savingsSummary').innerHTML=[
   ['Payment records prepared',String(payments.length)],
-  ['Sp
+  ['Spend & Save demo records',String(entries.length)],
+  ['Estimated savings after proposed fees','KSh '+total.toFixed(2)],
+  ['Estimated service fees','KSh '+fees.toFixed(2)]
+ ].map(r=>'<div class="row"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('');
+ const paymentHtml=payments.length?payments.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+' • KSh '+Number(x.amount).toFixed(2)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.number)+'</small><br><small>'+escapeHtml(x.status)+'</small></span><span>'+(x.savingsEnabled?'Spend & Save ON':'Spend & Save OFF')+'</span></div>').join(''):'<p class="muted">No payment records yet.</p>';
+ const savingsHtml=entries.length?entries.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.destination)+'</small><br><small>Payment KSh '+Number(x.amount).toFixed(2)+' • Fee estimate KSh '+Number(x.fee).toFixed(2)+'</small><br><small>'+escapeHtml(x.status||'Estimate only')+'</small></span><b>KSh '+Number(x.net).toFixed(2)+'</b></div>').join(''):'<p class="muted">No savings estimates yet.</p>';
+ $('savingsHistory').innerHTML='<h3>Payment history</h3>'+paymentHtml+'<h3>Savings history</h3>'+savingsHtml;
+}
+
+loadSpendSavePreference();
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+</script>
+</body></html>
+Response complete
