@@ -20,6 +20,7 @@
   <button class="choice" onclick="openEntry('send')"><span>➤</span>SEND MONEY<small>Prepare a phone transfer</small></button>
   <button class="choice" onclick="openEntry('manual')"><span>⌨</span>MANUAL ENTRY<small>Type a number yourself</small></button>
  </div>
+ <button class="primary" style="margin-top:14px" onclick="openSavings()">💚 SPEND &amp; SAVE</button>
  <div class="notice" style="margin-top:16px">This app prepares payment details only. It does not verify recipients or send money.</div>
 </section>
 <section id="entry" class="panel hidden">
@@ -46,11 +47,37 @@
  <div class="notice">Check the number and amount carefully. The recipient name has not been checked against Safaricom records.</div>
  <button class="primary" onclick="copyDetails()">Copy payment details</button><button class="secondary" onclick="editDetails()">Edit details</button><button class="secondary" onclick="goHome()">Finish</button><p id="copyStatus" class="muted"></p>
 </section>
-<footer>Prototype version 2.1 • Live camera text scanning • No PIN collection • No money movement</footer>
+
+<section id="savings" class="panel hidden">
+ <h2>Spend &amp; Save</h2>
+ <p class="muted">Choose where you want your savings sent and preview the contribution from an eligible transaction.</p>
+ <div class="notice">Prototype only: this screen calculates and records demo entries on this device. It does not connect to M-PESA, move money, or lock funds.</div>
+ <label for="savingsDestination">Your preferred savings destination</label>
+ <select id="savingsDestination">
+  <option value="">Choose a destination</option>
+  <option>M-PESA wallet</option>
+  <option>M-Shwari (subject to provider support)</option>
+  <option>KCB M-PESA (subject to provider support)</option>
+  <option>Other supported savings provider</option>
+ </select>
+ <label for="savingsTxnType">Eligible transaction type</label>
+ <select id="savingsTxnType">
+  <option>Send Money</option><option>Buy Goods (Till)</option><option>Paybill</option><option>Pochi la Biashara</option>
+ </select>
+ <label for="savingsTxnAmount">Transaction amount (KSh)</label>
+ <input id="savingsTxnAmount" type="number" min="50" step="1" placeholder="Minimum KSh 50">
+ <button class="primary" onclick="previewSavings()">Calculate savings</button>
+ <div id="savingsPreview" class="panel hidden"></div>
+ <button id="saveDemoButton" class="primary hidden" onclick="saveDemoContribution()">Save demo record</button>
+ <h3>Your savings summary</h3><div id="savingsSummary"></div>
+ <h3>Transaction history</h3><div id="savingsHistory"><p class="muted">No demo records yet.</p></div>
+ <button class="secondary" onclick="goHome()">Back to home</button>
+</section>
+<footer>Prototype version 2.2 • Live camera text scanning • No PIN collection • No money movement</footer>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);let ocrWorker=null;let currentMode='manual';let liveStream=null,scanTimer=null,scanBusy=false,scanActive=false,lastCandidate='',candidateHits=0;
-function show(id){['home','entry','review'].forEach(x=>$(x).classList.toggle('hidden',x!==id))}
+function show(id){['home','entry','review','savings'].forEach(x=>$(x).classList.toggle('hidden',x!==id))}
 function openEntry(mode){stopLiveScan();currentMode=mode;show('entry');$('cameraArea').classList.toggle('hidden',mode!=='scan');$('voiceArea').classList.toggle('hidden',mode!=='speak');$('entryTitle').textContent=mode==='scan'?'Scan payment details':mode==='speak'?'Speak payment number':mode==='send'?'Send Money':'Manual entry';$('kind').value=mode==='send'?'Send Money':'Buy Goods (Till)';$('number').value='';$('expected').value='';$('amount').value='';if(mode==='scan')startLiveScan();}
 function goHome(){stopLiveScan();show('home')}
 async function ensureOcr(){if(!window.Tesseract)throw new Error('The live text-reading engine could not load. Please check your internet connection.');if(!ocrWorker){ocrWorker=await Tesseract.createWorker('eng',1,{logger:()=>{}});await ocrWorker.setParameters({tessedit_pageseg_mode:Tesseract.PSM.SPARSE_TEXT});}return ocrWorker;}
@@ -65,6 +92,51 @@ function review(){stopLiveScan();let n=$('number').value.trim(),a=Number($('amou
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function editDetails(){show('entry');if(currentMode==='scan'&&!$('number').value)startLiveScan()}
 async function copyDetails(){let t=`Smart M-PESA Assistant details\nType: ${$('kind').value}\nNumber: ${$('number').value}\nExpected recipient: ${$('expected').value||'Not provided'}\nAmount: KSh ${$('amount').value}\nNOT VERIFIED - NOT PAID`;try{await navigator.clipboard.writeText(t);$('copyStatus').textContent='Details copied.'}catch(e){$('copyStatus').textContent='Clipboard unavailable.'}}
 function listen(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('voiceStatus').textContent='Speech recognition is not supported here. Please type the number.';return}const r=new SR();r.lang='en-KE';r.onresult=e=>{const said=e.results[0][0].transcript;$('number').value=said.replace(/\D/g,'');$('voiceStatus').textContent='Number captured. Please check it.'};r.onerror=()=>$('voiceStatus').textContent='Could not recognize speech. Please type the number.';r.start();$('voiceStatus').textContent='Listening…'}
+
+const SAVINGS_KEY='smartMpesaDemoSavingsV1';
+let pendingSavings=null;
+function readSavings(){try{return JSON.parse(localStorage.getItem(SAVINGS_KEY)||'[]')}catch(e){return []}}
+function openSavings(){stopLiveScan();show('savings');renderSavings()}
+function previewSavings(){
+ const destination=$('savingsDestination').value, amount=Number($('savingsTxnAmount').value);
+ if(!destination){alert('Please choose your savings destination.');return}
+ if(!Number.isFinite(amount)||amount<50){alert('Enter an eligible transaction amount of at least KSh 50.');return}
+ const contribution=Math.round(amount*0.02*100)/100;
+ const fee=Math.round(Math.min(contribution*0.05,0.50)*100)/100;
+ const net=Math.round((contribution-fee)*100)/100;
+ pendingSavings={date:new Date().toISOString(),type:$('savingsTxnType').value,amount,destination,contribution,fee,net};
+ $('savingsPreview').classList.remove('hidden');
+ $('savingsPreview').innerHTML=[
+  ['Transaction amount','KSh '+amount.toFixed(2)],
+  ['Savings contribution (2%)','KSh '+contribution.toFixed(2)],
+  ['App fee (5% of savings, capped at KSh 0.50)','KSh '+fee.toFixed(2)],
+  ['Estimated savings after fee','KSh '+net.toFixed(2)],
+  ['Destination',escapeHtml(destination)]
+ ].map(r=>'<div class="row"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('')+
+ '<p class="hint">Calculation preview only. No payment or transfer has been made.</p>';
+ $('saveDemoButton').classList.remove('hidden');
+}
+function saveDemoContribution(){
+ if(!pendingSavings)return;
+ const entries=readSavings();entries.unshift(pendingSavings);
+ try{localStorage.setItem(SAVINGS_KEY,JSON.stringify(entries))}
+ catch(e){alert('Could not save this demo record on this device.');return}
+ pendingSavings=null;$('saveDemoButton').classList.add('hidden');$('savingsPreview').classList.add('hidden');
+ $('savingsTxnAmount').value='';renderSavings();
+ alert('Demo record saved on this device. No money was transferred.');
+}
+function renderSavings(){
+ const entries=readSavings();
+ const total=entries.reduce((s,x)=>s+Number(x.net||0),0), fees=entries.reduce((s,x)=>s+Number(x.fee||0),0);
+ $('savingsSummary').innerHTML=[
+  ['Demo records',String(entries.length)],
+  ['Estimated savings after app fees','KSh '+total.toFixed(2)],
+  ['Demo app fees','KSh '+fees.toFixed(2)]
+ ].map(r=>'<div class="row"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('');
+ $('savingsHistory').innerHTML=entries.length?entries.map(x=>'<div class="row"><span><b>'+escapeHtml(x.type)+'</b><br><small>'+new Date(x.date).toLocaleString()+' • '+escapeHtml(x.destination)+'</small><br><small>Transaction KSh '+Number(x.amount).toFixed(2)+' • Fee KSh '+Number(x.fee).toFixed(2)+'</small></span><b>KSh '+Number(x.net).toFixed(2)+'</b></div>').join(''):'<p class="muted">No demo records yet.</p>';
+}
+
 if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 </body></html>
+Response complete
